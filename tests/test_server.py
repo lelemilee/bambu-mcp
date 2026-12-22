@@ -12,6 +12,7 @@ from bambu_mcp.safety import PrintGate, SlicedRegistry
 from conftest import make_job
 
 AMS = {
+    "tray_exist_bits": "b",  # slots 1, 2 and 4 hold a spool; slot 4 has no type
     "ams": [{"id": "0", "tray": [
         {"id": "0", "tray_type": "PLA", "tray_color": "FF6A13FF"},
         {"id": "1", "tray_type": "PETG", "tray_color": "000000FF"},
@@ -143,6 +144,20 @@ def test_rejects_bad_ams_mapping(setup, mapping):
     with pytest.raises(ValueError):
         server.prepare_print(str(job), ams_mapping=mapping)
     assert fake.calls == []
+
+
+def test_unknown_spool_rejected_with_hint(setup):
+    fake, job = setup()
+    with pytest.raises(ValueError, match="type isn't known"):
+        server.prepare_print(str(job), ams_mapping=[3])
+    assert fake.calls == []
+
+
+def test_empty_slot_rejected_without_hint(setup):
+    _, job = setup()
+    with pytest.raises(ValueError) as err:
+        server.prepare_print(str(job), ams_mapping=[2])
+    assert "type isn't known" not in str(err.value)
 
 
 def test_unmapped_slot_allowed(setup):

@@ -145,10 +145,12 @@ def prepare_print(
         valid = valid_tray_indexes(ams)
         bad = [t for t in ams_mapping if t != -1 and t not in valid]
         if bad:
-            raise ValueError(
-                f"Invalid tray index {bad}. Trays with a known material: {sorted(valid)}. "
-                "A non-RFID spool needs its type set in Bambu Studio or Handy first."
-            )
+            msg = f"Invalid tray index {bad}. Trays with a known material: {sorted(valid)}."
+            unknown = {s["tray_index"] for u in ams["units"] for s in u["slots"]
+                       if s["status"] == "loaded_unknown"}
+            if unknown & set(bad):
+                msg += " That spool's type isn't known: set it in Bambu Studio or Handy first."
+            raise ValueError(msg)
         if info["filaments"] and len(ams_mapping) != len(info["filaments"]):
             raise ValueError(
                 f"Plate uses {len(info['filaments'])} filaments but ams_mapping has "

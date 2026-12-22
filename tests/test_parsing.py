@@ -47,8 +47,15 @@ def test_ams_slots():
     assert unit["humidity_percent"] == 38
     pla, petg, empty = unit["slots"]
     assert pla == {
-        "slot": "AMS1-1", "tray_index": 0, "status": "loaded", "empty": False, "material": "PLA", "name": "PLA Basic",
-        "color": "#FF6A13", "remaining_percent": 80, "rfid": "A1B2C3",
+        "slot": "AMS1-1",
+        "tray_index": 0,
+        "status": "loaded",
+        "empty": False,
+        "material": "PLA",
+        "name": "PLA Basic",
+        "color": "#FF6A13",
+        "remaining_percent": 80,
+        "rfid": "A1B2C3",
         "nozzle_temp_range": [190, 230],
     }
     assert petg["remaining_percent"] is None  # -1 means unknown
@@ -103,6 +110,32 @@ def test_bad_exist_bits_fall_back_to_type():
     ams = parse_ams(_report_with_bits("zz", [{"id": "0", "tray_type": "PETG"}, {"id": "1"}]))
     a, b = ams["units"][0]["slots"]
     assert a["status"] == "loaded" and b["status"] == "empty"
+
+
+def _statuses(report):
+    return [s["status"] for u in parse_ams(report)["units"] for s in u["slots"]]
+
+
+def test_int_and_0x_bits():
+    trays = [{"id": "0", "tray_type": ""}, {"id": "1"}, {"id": "2", "tray_type": ""}]
+    assert _statuses(_report_with_bits(5, trays)) == ["loaded_unknown", "empty", "loaded_unknown"]
+    assert _statuses(_report_with_bits("0x1", trays)) == ["loaded_unknown", "empty", "empty"]
+
+
+def test_short_bits_fall_back_for_later_units():
+    # One hex digit only covers AMS1, so AMS2 uses the type check.
+    report = {"print": {"ams": {"tray_exist_bits": "f", "ams": [
+        {"id": "0", "tray": [{"id": "0", "tray_type": ""}]},
+        {"id": "1", "tray": [{"id": "0", "tray_type": "PLA"}, {"id": "1"}]},
+    ]}}}
+    assert _statuses(report) == ["loaded_unknown", "loaded", "empty"]
+
+
+def test_ams_ht_uses_type_check():
+    report = {"print": {"ams": {"tray_exist_bits": "ffff", "ams": [
+        {"id": "128", "tray": [{"id": "0", "tray_type": "PETG"}, {"id": "1"}]},
+    ]}}}
+    assert _statuses(report) == ["loaded", "empty"]
 
 
 def test_deep_merge_keeps_old_fields():
