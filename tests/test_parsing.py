@@ -1,3 +1,5 @@
+import pytest
+
 from bambu_mcp.parsing import deep_merge, parse_ams, parse_status, valid_tray_indexes
 
 REPORT = {
@@ -122,13 +124,27 @@ def test_int_and_0x_bits():
     assert _statuses(_report_with_bits("0x1", trays)) == ["loaded_unknown", "empty", "empty"]
 
 
-def test_short_bits_fall_back_for_later_units():
-    # One hex digit only covers AMS1, so AMS2 uses the type check.
-    report = {"print": {"ams": {"tray_exist_bits": "f", "ams": [
-        {"id": "0", "tray": [{"id": "0", "tray_type": ""}]},
-        {"id": "1", "tray": [{"id": "0", "tray_type": "PLA"}, {"id": "1"}]},
+@pytest.mark.parametrize("bits", ["f", "0f", "000f", 15])
+def test_missing_high_digits_mean_empty(bits):
+    # The printer drops leading zeros: an empty AMS2 with a stale type stays empty.
+    full = [{"id": str(i), "tray_type": "PLA"} for i in range(4)]
+    report = {"print": {"ams": {"tray_exist_bits": bits, "ams": [
+        {"id": "0", "tray": full},
+        {"id": "1", "tray": [{"id": "0", "tray_type": "PLA"}]},
     ]}}}
-    assert _statuses(report) == ["loaded_unknown", "loaded", "empty"]
+    assert _statuses(report) == ["loaded"] * 4 + ["empty"]
+    assert valid_tray_indexes(parse_ams(report)) == {0, 1, 2, 3}
+
+
+def test_zero_bits_mark_stale_types_empty():
+    report = _report_with_bits("0", [{"id": "0", "tray_type": "PLA"}])
+    assert _statuses(report) == ["empty"]
+
+
+@pytest.mark.parametrize("bits", ["-1", " 1", "+f", "f_f", "0x", ""])
+def test_malformed_bits_fall_back_to_type(bits):
+    trays = [{"id": "0", "tray_type": "PETG"}, {"id": "1", "tray_type": ""}]
+    assert _statuses(_report_with_bits(bits, trays)) == ["loaded", "empty"]
 
 
 def test_ams_ht_uses_type_check():

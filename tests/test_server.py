@@ -148,7 +148,7 @@ def test_rejects_bad_ams_mapping(setup, mapping):
 
 def test_unknown_spool_rejected_with_hint(setup):
     fake, job = setup()
-    with pytest.raises(ValueError, match="type isn't known"):
+    with pytest.raises(ValueError, match="no type set"):
         server.prepare_print(str(job), ams_mapping=[3])
     assert fake.calls == []
 
@@ -157,7 +157,7 @@ def test_empty_slot_rejected_without_hint(setup):
     _, job = setup()
     with pytest.raises(ValueError) as err:
         server.prepare_print(str(job), ams_mapping=[2])
-    assert "type isn't known" not in str(err.value)
+    assert "no type set" not in str(err.value)
 
 
 def test_unmapped_slot_allowed(setup):

@@ -149,7 +149,8 @@ def prepare_print(
             unknown = {s["tray_index"] for u in ams["units"] for s in u["slots"]
                        if s["status"] == "loaded_unknown"}
             if unknown & set(bad):
-                msg += " That spool's type isn't known: set it in Bambu Studio or Handy first."
+                msg += (f" Tray {sorted(unknown & set(bad))} has a spool with no type set: "
+                        "set it in Bambu Studio or Handy first.")
             raise ValueError(msg)
         if info["filaments"] and len(ams_mapping) != len(info["filaments"]):
             raise ValueError(

@@ -7,6 +7,7 @@ differ slightly on the P2S, so every lookup is defensive.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 
@@ -59,27 +60,23 @@ def parse_status(state: dict[str, Any]) -> dict[str, Any]:
 # Regular AMS units are ids 0-3 (tray_index 0-15). AMS HT units use ids 128+
 # and we don't know where their sensor bits live, so they keep the type check.
 _MAX_SENSOR_INDEX = 16
+_HEX = re.compile(r"(0[xX])?[0-9a-fA-F]+")
 
 
-def _exist_bits(ams_root: dict[str, Any]) -> tuple[int, int] | None:
-    """AMS 'filament present' sensor bits as (bits, how many slots they cover).
+def _exist_bits(ams_root: dict[str, Any]) -> int | None:
+    """AMS 'filament present' sensor bits, bit n = tray_index n.
 
-    Usually a hex string where bit n is tray_index n. A short string only
-    covers the first units, so slots past it fall back to the type check.
+    Usually a hex string. The printer drops leading zeros, so missing high
+    digits mean "no filament", and the bits cover every regular AMS slot.
     """
     raw = ams_root.get("tray_exist_bits")
     if isinstance(raw, bool):
         return None
     if isinstance(raw, int):
-        return (raw, _MAX_SENSOR_INDEX) if raw >= 0 else None
-    if not isinstance(raw, str) or not raw:
+        return raw if raw >= 0 else None
+    if not isinstance(raw, str) or not _HEX.fullmatch(raw):
         return None
-    try:
-        bits = int(raw, 16)
-    except ValueError:
-        return None
-    digits = raw.lower().removeprefix("0x")
-    return bits, min(len(digits) * 4, _MAX_SENSOR_INDEX)
+    return int(raw, 16)
 
 
 def _parse_tray(
@@ -143,8 +140,8 @@ def parse_ams(state: dict[str, Any]) -> dict[str, Any]:
             label = f"AMS{unit_num + 1 if unit_num is not None else unit_id}-{tray_num + 1}"
             index = unit_num * 4 + tray_num if unit_num is not None else None
             present = None
-            if exist is not None and index is not None and 0 <= index < exist[1]:
-                present = bool(exist[0] >> index & 1)
+            if exist is not None and index is not None and 0 <= index < _MAX_SENSOR_INDEX:
+                present = bool(exist >> index & 1)
             trays.append(_parse_tray(t, label, index, present))
         units.append(
             {
