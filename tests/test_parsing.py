@@ -47,7 +47,7 @@ def test_ams_slots():
     assert unit["humidity_percent"] == 38
     pla, petg, empty = unit["slots"]
     assert pla == {
-        "slot": "AMS1-1", "tray_index": 0, "empty": False, "material": "PLA", "name": "PLA Basic",
+        "slot": "AMS1-1", "tray_index": 0, "status": "loaded", "empty": False, "material": "PLA", "name": "PLA Basic",
         "color": "#FF6A13", "remaining_percent": 80, "rfid": "A1B2C3",
         "nozzle_temp_range": [190, 230],
     }
@@ -58,6 +58,51 @@ def test_ams_slots():
     assert ams["active_tray"] == "1"
     assert petg["tray_index"] == 1
     assert valid_tray_indexes(ams) == {0, 1}
+
+
+def _report_with_bits(bits, trays):
+    return {"print": {"ams": {"tray_exist_bits": bits, "ams": [{"id": "0", "tray": trays}]}}}
+
+
+def test_non_rfid_spool_is_loaded_not_empty():
+    # Slot 4 holds a spool with no RFID and no type set: the printer sends an
+    # empty tray_type but the AMS sensor bit is on.
+    trays = [
+        {"id": "0", "tray_type": "PLA", "tray_color": "FF6A13FF"},
+        {"id": "1", "tray_type": ""},
+        {"id": "2", "tray_type": ""},
+        {"id": "3", "tray_type": "", "tray_color": "00000000"},
+    ]
+    ams = parse_ams(_report_with_bits("9", trays))  # 0b1001: slots 1 and 4
+    s1, s2, s3, s4 = ams["units"][0]["slots"]
+    assert s1["status"] == "loaded"
+    assert s2["status"] == "empty" and s2["empty"] is True
+    assert s3["status"] == "empty"
+    assert s4["status"] == "loaded_unknown"
+    assert s4["empty"] is False and s4["material"] is None
+    # Unknown material can't be used for ams_mapping.
+    assert valid_tray_indexes(ams) == {0}
+
+
+def test_sensor_says_empty_wins_over_stale_type():
+    ams = parse_ams(_report_with_bits("0", [{"id": "0", "tray_type": "PLA"}]))
+    assert ams["units"][0]["slots"][0]["status"] == "empty"
+
+
+def test_second_unit_uses_its_own_bits():
+    report = {"print": {"ams": {"tray_exist_bits": "10", "ams": [
+        {"id": "0", "tray": [{"id": "0"}]},
+        {"id": "1", "tray": [{"id": "0", "tray_type": ""}]},
+    ]}}}
+    units = parse_ams(report)["units"]
+    assert units[0]["slots"][0]["status"] == "empty"
+    assert units[1]["slots"][0]["status"] == "loaded_unknown"
+
+
+def test_bad_exist_bits_fall_back_to_type():
+    ams = parse_ams(_report_with_bits("zz", [{"id": "0", "tray_type": "PETG"}, {"id": "1"}]))
+    a, b = ams["units"][0]["slots"]
+    assert a["status"] == "loaded" and b["status"] == "empty"
 
 
 def test_deep_merge_keeps_old_fields():

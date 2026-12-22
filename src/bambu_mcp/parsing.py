@@ -56,8 +56,32 @@ def parse_status(state: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _parse_tray(tray: dict[str, Any], slot_label: str, index: int | None) -> dict[str, Any]:
+def _exist_bits(ams_root: dict[str, Any]) -> int | None:
+    """AMS 'filament present' sensor bits (hex string, bit n = tray_index n)."""
+    raw = ams_root.get("tray_exist_bits")
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        return int(raw, 16)
+    except ValueError:
+        return None
+
+
+def _parse_tray(
+    tray: dict[str, Any], slot_label: str, index: int | None, present: bool | None = None
+) -> dict[str, Any]:
+    """present: the AMS sensor reading, or None when the printer didn't send one."""
     material = tray.get("tray_type") or None
+    if present is None:
+        present = material is not None
+    if not present:
+        status = "empty"
+    elif material is None:
+        # A spool is in the slot but the printer has no type for it,
+        # usually a non-RFID spool that was never set in Bambu Studio/Handy.
+        status = "loaded_unknown"
+    else:
+        status = "loaded"
     remain = _num(tray.get("remain"))
     tag = tray.get("tray_uuid") or tray.get("tag_uid")
     if tag and set(str(tag)) <= {"0"}:
@@ -65,7 +89,9 @@ def _parse_tray(tray: dict[str, Any], slot_label: str, index: int | None) -> dic
     return {
         "slot": slot_label,
         "tray_index": index,  # value to use in ams_mapping
-        "empty": material is None,
+        # "loaded", "loaded_unknown" (spool present, type not set) or "empty".
+        "status": status,
+        "empty": status == "empty",
         "material": material,
         "name": tray.get("tray_sub_brands") or None,
         "color": _color(tray.get("tray_color")),
@@ -80,16 +106,17 @@ def _parse_tray(tray: dict[str, Any], slot_label: str, index: int | None) -> dic
 
 
 def valid_tray_indexes(ams: dict[str, Any]) -> set[int]:
-    """Tray indexes that currently hold filament (usable in ams_mapping)."""
+    """Tray indexes that hold a spool of known material (usable in ams_mapping)."""
     slots = [s for u in ams["units"] for s in u["slots"]]
     if ams.get("external_spool"):
         slots.append(ams["external_spool"])
-    return {s["tray_index"] for s in slots if not s["empty"] and s["tray_index"] is not None}
+    return {s["tray_index"] for s in slots if s["status"] == "loaded" and s["tray_index"] is not None}
 
 
 def parse_ams(state: dict[str, Any]) -> dict[str, Any]:
     p = state.get("print", {})
     ams_root = p.get("ams") or {}
+    exist = _exist_bits(ams_root)
     units = []
     for unit in ams_root.get("ams", []) or []:
         unit_id = str(unit.get("id", len(units)))
@@ -100,7 +127,10 @@ def parse_ams(state: dict[str, Any]) -> dict[str, Any]:
             tray_num = int(raw_id) if raw_id is not None else i
             label = f"AMS{unit_num + 1 if unit_num is not None else unit_id}-{tray_num + 1}"
             index = unit_num * 4 + tray_num if unit_num is not None else None
-            trays.append(_parse_tray(t, label, index))
+            present = None
+            if exist is not None and index is not None and 0 <= index < 64:
+                present = bool(exist >> index & 1)
+            trays.append(_parse_tray(t, label, index, present))
         units.append(
             {
                 "ams": unit_id,
