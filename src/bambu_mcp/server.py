@@ -79,8 +79,10 @@ def get_status() -> dict[str, Any]:
 def get_ams_spools() -> dict[str, Any]:
     """What's loaded in each AMS slot: material, color, remaining % and humidity.
 
-    remaining_percent is null for spools the printer can't measure (usually
-    non-Bambu spools without RFID). tray_index is the value for ams_mapping.
+    Each slot has a status: "loaded", "empty", or "loaded_unknown" (a spool is
+    in the slot but the printer doesn't know its type, usually a non-RFID spool;
+    don't treat it as empty). remaining_percent is null for spools the printer
+    can't measure. tray_index is the value for ams_mapping (only "loaded" slots).
     """
     return parse_ams(printer().refresh())
 
@@ -143,7 +145,10 @@ def prepare_print(
         valid = valid_tray_indexes(ams)
         bad = [t for t in ams_mapping if t != -1 and t not in valid]
         if bad:
-            raise ValueError(f"Invalid tray index {bad}. Loaded trays: {sorted(valid)}.")
+            raise ValueError(
+                f"Invalid tray index {bad}. Trays with a known material: {sorted(valid)}. "
+                "A non-RFID spool needs its type set in Bambu Studio or Handy first."
+            )
         if info["filaments"] and len(ams_mapping) != len(info["filaments"]):
             raise ValueError(
                 f"Plate uses {len(info['filaments'])} filaments but ams_mapping has "

@@ -36,7 +36,7 @@ If a write tool fails with a read-only error, explain the trade-off above and le
 Call `get_status`. Report state, percent, minutes left and nozzle/bed temps in one or two lines.
 
 **"What filament is loaded?"**
-Call `get_ams_spools`. List each slot as `AMS<n> slot <m>: <material> <color>, <remaining>%`. `remaining_percent` is `null` for non-RFID spools, so say "unknown". Mention AMS humidity if it looks high.
+Call `get_ams_spools`. List each slot as `AMS<n> slot <m>: <material> <color>, <remaining>%`. `remaining_percent` is `null` for non-RFID spools, so say "unknown". A slot with `status` `loaded_unknown` holds a spool whose type the printer doesn't know (usually non-RFID): say "loaded, unknown spool" and never treat it as empty or clear it from an inventory. Mention AMS humidity if it looks high.
 
 **"Print this file."**
 1. `get_ams_spools` to see what is loaded.
