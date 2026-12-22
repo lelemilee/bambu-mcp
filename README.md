@@ -88,7 +88,7 @@ Using Claude Desktop or claude.ai instead? Add the MCP server as in [Setup](#set
 
 - The MQTT/FTPS protocol isn't officially documented; field names follow [OpenBambuAPI](https://github.com/Doridian/OpenBambuAPI). The P2S may differ slightly.
 - `remaining_percent` is only known for Bambu RFID spools; others show `null`.
-- A slot with a spool whose type the printer doesn't know (usually non-RFID and not set in Studio/Handy) shows `status: "loaded_unknown"`, not empty. It can't be used in `ams_mapping` until its type is set.
+- A spool the printer can't identify (usually non-RFID, type not set) shows `status: "loaded_unknown"`. Set its type before using it in `ams_mapping`. This uses the AMS filament sensor, so it doesn't cover the external spool or AMS HT units yet: a typeless spool there still shows as empty.
 - Default presets: `Bambu Lab P2S 0.4 nozzle`, `0.20mm Standard @BBL P2S`, `Bambu PLA Basic @BBL P2S`, `Bambu PETG HF @BBL P2S`. If your Bambu Studio names them differently, the error lists close matches; set `BAMBU_MACHINE_PRESET`, `BAMBU_PROCESS_PRESET`, `BAMBU_FILAMENT_PRESET_PLA` or `BAMBU_FILAMENT_PRESET_PETG`.
 - A 3MF loses its colors, plate layout and per-object settings (objects get auto-arranged). Multi-color by file isn't supported yet.
 
